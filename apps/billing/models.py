@@ -1,5 +1,5 @@
 from django.db import models
-from django.utils import timezone
+from django.utils import timezone as django_timezone
 from apps.accounts.models import User
 from apps.organizations.models import Organization
 from apps.subscriptions.models import Subscription
@@ -9,7 +9,7 @@ class PaymentProvider(models.Model):
     """Payment provider configuration."""
     code = models.CharField(max_length=40, unique=True)  # 'stripe', 'paypal'
     name = models.CharField(max_length=100)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'payment_providers'
@@ -43,7 +43,7 @@ class Payment(models.Model):
     amount_cents = models.IntegerField()
     currency = models.CharField(max_length=3, choices=CURRENCY_CHOICES, default='USD')
     description = models.CharField(max_length=255, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -71,7 +71,7 @@ class Invoice(models.Model):
     currency = models.CharField(max_length=3, choices=CURRENCY_CHOICES, default='USD')
     period_start = models.DateTimeField(null=True, blank=True)
     period_end = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'invoices'
@@ -97,7 +97,7 @@ class Coupon(models.Model):
     valid_to = models.DateTimeField(null=True, blank=True)
     max_redemptions = models.IntegerField(null=True, blank=True)
     times_redeemed = models.IntegerField(default=0)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'coupons'
@@ -107,7 +107,7 @@ class Coupon(models.Model):
 
     @property
     def is_valid(self):
-        now = timezone.now()
+        now = django_timezone.now()
         if self.valid_from and now < self.valid_from:
             return False
         if self.valid_to and now > self.valid_to:
@@ -122,7 +122,7 @@ class Redemption(models.Model):
     coupon = models.ForeignKey(Coupon, on_delete=models.CASCADE, related_name='redemptions')
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='redemptions')
     invoice = models.ForeignKey(Invoice, on_delete=models.SET_NULL, null=True, blank=True, related_name='redemptions')
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'redemptions'

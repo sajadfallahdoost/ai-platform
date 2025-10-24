@@ -1,6 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
-from django.utils import timezone
+from django.utils import timezone as django_timezone
 import secrets
 
 
@@ -20,7 +20,7 @@ class User(AbstractUser):
     display_name = models.CharField(max_length=120, blank=True)
     locale = models.CharField(max_length=16, default='en')
     timezone = models.CharField(max_length=64, default='UTC')
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     USERNAME_FIELD = 'email'
@@ -42,7 +42,7 @@ class AuthIdentity(models.Model):
     access_token = models.TextField(blank=True)
     refresh_token = models.TextField(blank=True)
     token_expires_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'auth_identities'
@@ -59,7 +59,7 @@ class APIKey(models.Model):
     name = models.CharField(max_length=100)
     is_active = models.BooleanField(default=True)
     last_used_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'api_keys'

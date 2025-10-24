@@ -1,5 +1,5 @@
 from django.db import models
-from django.utils import timezone
+from django.utils import timezone as django_timezone
 from decimal import Decimal
 
 
@@ -17,7 +17,7 @@ class Provider(models.Model):
         ],
         default='active'
     )
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'providers'
@@ -32,7 +32,7 @@ class ProviderCredential(models.Model):
     key_alias = models.CharField(max_length=80, blank=True)
     encrypted_api_key = models.TextField()
     is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'provider_credentials'
@@ -70,7 +70,7 @@ class Model(models.Model):
         ],
         default='chat'
     )
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'models'
@@ -119,7 +119,7 @@ class ModelPricing(models.Model):
     points_per_input_token = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
     points_per_output_token = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
     min_points = models.IntegerField(default=1)
-    effective_from = models.DateTimeField(default=timezone.now)
+    effective_from = models.DateTimeField(default=django_timezone.now)
     effective_to = models.DateTimeField(null=True, blank=True)
 
     class Meta:

@@ -1,5 +1,5 @@
 from django.db import models
-from django.utils import timezone
+from django.utils import timezone as django_timezone
 from apps.accounts.models import User
 from apps.organizations.models import Organization
 from apps.providers.models import Model
@@ -29,7 +29,7 @@ class Plan(models.Model):
     monthly_credits = models.BigIntegerField(null=True, blank=True)
     trial_days = models.IntegerField(default=0)
     is_public = models.BooleanField(default=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -81,7 +81,7 @@ class Subscription(models.Model):
     current_period_end = models.DateTimeField()
     cancel_at_period_end = models.BooleanField(default=False)
     external_ref = models.CharField(max_length=120, blank=True)  # Stripe subscription ID
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -92,7 +92,7 @@ class Subscription(models.Model):
 
     @property
     def is_active(self):
-        return self.status == 'active' and self.current_period_end > timezone.now()
+        return self.status == 'active' and self.current_period_end > django_timezone.now()
 
     @property
     def is_trialing(self):
@@ -132,7 +132,7 @@ class WalletTransaction(models.Model):
     reason = models.CharField(max_length=200, blank=True)
     payment = models.ForeignKey('billing.Payment', on_delete=models.SET_NULL, null=True, blank=True, related_name='wallet_transactions')
     usage_event = models.ForeignKey('conversations.UsageEvent', on_delete=models.SET_NULL, null=True, blank=True, related_name='wallet_transactions')
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'wallet_transactions'

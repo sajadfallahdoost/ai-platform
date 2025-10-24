@@ -1,5 +1,5 @@
 from django.db import models
-from django.utils import timezone
+from django.utils import timezone as django_timezone
 from apps.accounts.models import User
 from apps.organizations.models import Organization
 from apps.providers.models import Model
@@ -16,7 +16,7 @@ class BotTemplate(models.Model):
     default_model = models.ForeignKey(Model, on_delete=models.SET_NULL, null=True, blank=True, related_name='bot_templates')
     is_public = models.BooleanField(default=False)
     forked_from = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='forks')
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

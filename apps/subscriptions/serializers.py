@@ -91,7 +91,8 @@ class SubscriptionCreateSerializer(serializers.ModelSerializer):
         
         # Calculate period dates
         from datetime import timedelta
-        now = timezone.now()
+        from django.utils import timezone as django_timezone
+        now = django_timezone.now()
         if plan.billing_interval == 'weekly':
             period_end = now + timedelta(weeks=1)
         elif plan.billing_interval == 'monthly':

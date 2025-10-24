@@ -1,5 +1,5 @@
 from django.db import models
-from django.utils import timezone
+from django.utils import timezone as django_timezone
 from apps.accounts.models import User
 from apps.organizations.models import Organization
 from apps.providers.models import Model, Provider
@@ -12,7 +12,7 @@ class Conversation(models.Model):
     title = models.CharField(max_length=180, blank=True)
     active_model = models.ForeignKey(Model, on_delete=models.SET_NULL, null=True, blank=True, related_name='conversations')
     is_archived = models.BooleanField(default=False)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -41,7 +41,7 @@ class Message(models.Model):
     token_out = models.IntegerField(null=True, blank=True)
     points_charged = models.IntegerField(default=0)
     provider_request_id = models.CharField(max_length=120, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'messages'
@@ -65,7 +65,7 @@ class Attachment(models.Model):
     url = models.URLField()
     mime_type = models.CharField(max_length=80, blank=True)
     size_bytes = models.BigIntegerField(null=True, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'attachments'
@@ -95,7 +95,7 @@ class UsageEvent(models.Model):
     latency_ms = models.IntegerField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='ok')
     error_code = models.CharField(max_length=80, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'usage_events'
@@ -118,7 +118,7 @@ class ModerationEvent(models.Model):
     outcome = models.CharField(max_length=20, choices=MODERATION_OUTCOME_CHOICES)
     provider = models.CharField(max_length=40, blank=True)
     details = models.TextField(blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'moderation_events'

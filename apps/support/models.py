@@ -1,5 +1,5 @@
 from django.db import models
-from django.utils import timezone
+from django.utils import timezone as django_timezone
 from apps.accounts.models import User
 
 
@@ -14,7 +14,7 @@ class SupportTicket(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='support_tickets')
     subject = models.CharField(max_length=180)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -35,7 +35,7 @@ class SupportMessage(models.Model):
     sender_kind = models.CharField(max_length=20, choices=SENDER_CHOICES)
     sender_user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='support_messages')
     body = models.TextField()
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'support_messages'
@@ -59,7 +59,7 @@ class AuditLog(models.Model):
     target_type = models.CharField(max_length=60)  # 'conversation', 'message', 'subscription', 'wallet'
     target_id = models.BigIntegerField(null=True, blank=True)
     metadata = models.JSONField(null=True, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(default=django_timezone.now)
 
     class Meta:
         db_table = 'audit_logs'

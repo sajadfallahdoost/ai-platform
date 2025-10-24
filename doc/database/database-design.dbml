@@ -1,0 +1,582 @@
+///////////////////////////////////////////////////////////////
+// AI Platform Aggregator — Clean DBML (PostgreSQL-friendly)
+///////////////////////////////////////////////////////////////
+
+
+///////////////////////////////////////////////////////////////
+// Enums
+///////////////////////////////////////////////////////////////
+Enum user_role {
+  user
+  admin
+  support
+}
+
+Enum subscription_status {
+  inactive
+  active
+  past_due
+  canceled
+  trialing
+}
+
+Enum payment_status {
+  pending
+  succeeded
+  failed
+  refunded
+  canceled
+}
+
+Enum currency_code {
+  USD
+  EUR
+  GBP
+  IRR
+}
+
+Enum wallet_txn_type {
+  topup
+  usage_debit
+  refund
+  adjustment
+  bonus
+  expiration
+}
+
+Enum message_role {
+  user
+  assistant
+  system
+  tool
+}
+
+Enum moderation_outcome {
+  allowed
+  flagged
+  blocked
+  provider_blocked
+}
+
+Enum capability_kind {
+  chat
+  completion
+  embeddings
+  image_generate
+  image_edit
+  tts
+  stt
+  tool_use
+}
+
+Enum pricing_mode {
+  per_call
+  per_token
+}
+
+Enum access_policy {
+  allow
+  deny
+  restricted
+}
+
+
+///////////////////////////////////////////////////////////////
+// Core Identity & Access
+///////////////////////////////////////////////////////////////
+Table users {
+  id               bigint [pk, increment]
+  email            varchar(254) [not null, unique]
+  password_hash    varchar(255)
+  is_email_verified bool [not null, default: false]
+  role             user_role [not null, default: 'user']
+  display_name     varchar(120)
+  locale           varchar(16)      // e.g. 'en', 'fa'
+  timezone         varchar(64)      // e.g. 'Europe/Warsaw'
+  created_at       timestamp [not null, default: `now()`]
+  updated_at       timestamp [not null, default: `now()`]
+}
+
+Table auth_identities {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  provider         varchar(40)      // 'google','apple','github','passwordless'
+  provider_uid     varchar(255)     // unique id from provider
+  email            varchar(254)
+  access_token     text
+  refresh_token    text
+  token_expires_at timestamp
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (provider, provider_uid) [unique, name: 'uniq_provider_uid']
+    (user_id, provider)      [unique, name: 'uniq_user_provider']
+  }
+}
+
+Table api_keys {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  key_hash         varchar(128) [not null, unique] // store hash only
+  name             varchar(100)
+  is_active        bool [not null, default: true]
+  last_used_at     timestamp
+  created_at       timestamp [not null, default: `now()`]
+}
+
+
+///////////////////////////////////////////////////////////////
+// Organizations / Teams
+///////////////////////////////////////////////////////////////
+Table orgs {
+  id               bigint [pk, increment]
+  name             varchar(160) [not null]
+  owner_user_id    bigint [not null, ref: > users.id]
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (owner_user_id)
+  }
+}
+
+Table org_members {
+  id               bigint [pk, increment]
+  org_id           bigint [not null, ref: > orgs.id]
+  user_id          bigint [not null, ref: > users.id]
+  role             varchar(40)      // 'owner','admin','member','billing'
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (org_id, user_id) [unique, name: 'uniq_org_user']
+  }
+}
+
+
+///////////////////////////////////////////////////////////////
+// Plans, Subscriptions, Wallet (credits/points)
+///////////////////////////////////////////////////////////////
+Table plans {
+  id                 bigint [pk, increment]
+  code               varchar(50) [not null, unique] // 'FREE','BASIC','PRO'
+  name               varchar(120) [not null]
+  price_cents        int
+  currency           currency_code [not null, default: 'USD']
+  billing_interval   varchar(20) [not null, default: 'monthly'] // 'monthly','yearly','weekly'
+  daily_credits      bigint
+  monthly_credits    bigint
+  trial_days         int
+  is_public          bool [not null, default: true]
+  created_at         timestamp [not null, default: `now()`]
+  updated_at         timestamp [not null, default: `now()`]
+}
+
+Table models {
+  id               bigint [pk, increment]
+  provider_id      bigint [not null, ref: > providers.id]
+  code             varchar(120) [not null] // e.g. 'gpt-4o', 'claude-3-5-sonnet'
+  display_name     varchar(160) [not null]
+  status           varchar(20) [not null, default: 'active'] // 'active','preview','disabled'
+  max_context_tokens int
+  default_capability capability_kind [not null, default: 'chat']
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (provider_id, code) [unique, name: 'uniq_provider_model_code']
+    (status)
+  }
+}
+
+Table plan_model_access {
+  id               bigint [pk, increment]
+  plan_id          bigint [not null, ref: > plans.id]
+  model_id         bigint [not null, ref: > models.id]
+  policy           access_policy [not null, default: 'allow']
+  daily_cap        int
+  monthly_cap      int
+  max_tokens_per_call int
+  points_multiplier numeric(8,4)    // e.g. 1.0, 0.7
+
+  Indexes {
+    (plan_id, model_id) [unique, name: 'uniq_plan_model']
+  }
+}
+
+Table subscriptions {
+  id                   bigint [pk, increment]
+  user_id              bigint [not null, ref: > users.id]
+  org_id               bigint [ref: > orgs.id]
+  plan_id              bigint [not null, ref: > plans.id]
+  status               subscription_status [not null, default: 'active']
+  current_period_start timestamp [not null]
+  current_period_end   timestamp [not null]
+  cancel_at_period_end bool [not null, default: false]
+  external_ref         varchar(120) // Stripe sub id, etc.
+  created_at           timestamp [not null, default: `now()`]
+  updated_at           timestamp [not null, default: `now()`]
+
+  Indexes {
+    (user_id, status, current_period_end, plan_id, org_id, created_at) [name: 'idx_subs_composite']
+  }
+}
+
+Table wallets {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  org_id           bigint [ref: > orgs.id]
+  balance_credits  bigint [not null, default: 0]
+  updated_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (user_id) [unique, name: 'uniq_wallet_user']
+  }
+}
+
+Table wallet_transactions {
+  id               bigint [pk, increment]
+  wallet_id        bigint [not null, ref: > wallets.id]
+  txn_type         wallet_txn_type [not null]
+  credits_delta    bigint [not null] // +topup/bonus/refund, −usage/expiration
+  usd_delta_cents  int
+  reason           varchar(200)
+  payment_id       bigint [ref: > payments.id]
+  usage_event_id   bigint [ref: > usage_events.id]
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (wallet_id, created_at) [name: 'idx_wallet_txn_time']
+  }
+}
+
+
+///////////////////////////////////////////////////////////////
+// Providers, Credentials, Capabilities & Pricing
+///////////////////////////////////////////////////////////////
+Table providers {
+  id               bigint [pk, increment]
+  name             varchar(80) [not null, unique]
+  code             varchar(40) [not null, unique] // 'openai','anthropic','google'
+  website          varchar(255)
+  status           varchar(20) [not null, default: 'active']
+  created_at       timestamp [not null, default: `now()`]
+}
+
+Table provider_credentials {
+  id               bigint [pk, increment]
+  provider_id      bigint [not null, ref: > providers.id]
+  key_alias        varchar(80)
+  encrypted_api_key text
+  is_active        bool [not null, default: true]
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (provider_id, is_active) [name: 'idx_provider_creds_active']
+  }
+}
+
+Table model_capabilities {
+  id               bigint [pk, increment]
+  model_id         bigint [not null, ref: > models.id]
+  capability       capability_kind [not null]
+  enabled          bool [not null, default: true]
+
+  Indexes {
+    (model_id, capability) [unique, name: 'uniq_model_cap']
+  }
+}
+
+Table model_pricing {
+  id               bigint [pk, increment]
+  model_id         bigint [not null, ref: > models.id]
+  pricing_mode     pricing_mode [not null]
+  points_per_call  int
+  points_per_input_token  numeric(10,4)
+  points_per_output_token numeric(10,4)
+  min_points       int
+  effective_from   timestamp [not null]
+  effective_to     timestamp
+
+  Indexes {
+    (model_id, effective_from) [name: 'idx_model_pricing_from']
+  }
+}
+
+Table model_regions {
+  id               bigint [pk, increment]
+  model_id         bigint [not null, ref: > models.id]
+  region_code      varchar(40)      // 'global','eu','us','apac'
+  is_available     bool [not null, default: true]
+
+  Indexes {
+    (model_id, region_code) [unique, name: 'uniq_model_region']
+  }
+}
+
+
+///////////////////////////////////////////////////////////////
+// Conversations, Messages, Usage & Moderation
+///////////////////////////////////////////////////////////////
+Table conversations {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  org_id           bigint [ref: > orgs.id]
+  title            varchar(180)
+  active_model_id  bigint [ref: > models.id]
+  is_archived      bool [not null, default: false]
+  created_at       timestamp [not null, default: `now()`]
+  updated_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (user_id, updated_at) [name: 'idx_conv_user_updated']
+    (org_id, updated_at)  [name: 'idx_conv_org_updated']
+  }
+}
+
+Table messages {
+  id               bigint [pk, increment]
+  conversation_id  bigint [not null, ref: > conversations.id]
+  user_id          bigint [ref: > users.id]   // null for assistant/tool/system
+  role             message_role [not null]
+  model_id         bigint [ref: > models.id]  // when assistant
+  content          text
+  tool_name        varchar(120)
+  token_in         int
+  token_out        int
+  points_charged   int
+  provider_request_id varchar(120)
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (conversation_id, created_at) [name: 'idx_msgs_conv_time']
+  }
+}
+
+Table attachments {
+  id               bigint [pk, increment]
+  message_id       bigint [not null, ref: > messages.id]
+  kind             varchar(30) // 'image','file','audio','video'
+  url              text
+  mime_type        varchar(80)
+  size_bytes       bigint
+  created_at       timestamp [not null, default: `now()`]
+}
+
+Table usage_events {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  org_id           bigint [ref: > orgs.id]
+  model_id         bigint [not null, ref: > models.id]
+  conversation_id  bigint [ref: > conversations.id]
+  message_id       bigint [ref: > messages.id]
+  provider_id      bigint [not null, ref: > providers.id]
+  token_in         int
+  token_out        int
+  points_charged   int [not null]
+  usd_cost_cents_estimate int
+  latency_ms       int
+  status           varchar(20) [not null, default: 'ok'] // 'ok','error','rate_limited'
+  error_code       varchar(80)
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (user_id, created_at)  [name: 'idx_usage_user_time']
+    (org_id, created_at)   [name: 'idx_usage_org_time']
+    (model_id, created_at) [name: 'idx_usage_model_time']
+  }
+}
+
+Table moderation_events {
+  id               bigint [pk, increment]
+  usage_event_id   bigint [ref: > usage_events.id]
+  message_id       bigint [ref: > messages.id]
+  outcome          moderation_outcome [not null]
+  provider         varchar(40)
+  details          text
+  created_at       timestamp [not null, default: `now()`]
+}
+
+
+///////////////////////////////////////////////////////////////
+// Payments, Invoices & Coupons
+///////////////////////////////////////////////////////////////
+Table payment_providers {
+  id               bigint [pk, increment]
+  code             varchar(40) [not null, unique] // 'stripe','paypal'
+  name             varchar(100) [not null]
+  created_at       timestamp [not null, default: `now()`]
+}
+
+Table payments {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  org_id           bigint [ref: > orgs.id]
+  provider_id      bigint [not null, ref: > payment_providers.id]
+  provider_payment_id varchar(120)
+  status           payment_status [not null, default: 'pending']
+  amount_cents     int [not null]
+  currency         currency_code [not null, default: 'USD']
+  description      varchar(255)
+  created_at       timestamp [not null, default: `now()`]
+  updated_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (provider_id, provider_payment_id) [unique, name: 'uniq_provider_payment']
+    (user_id, created_at) [name: 'idx_pay_user_time']
+  }
+}
+
+Table invoices {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  org_id           bigint [ref: > orgs.id]
+  subscription_id  bigint [ref: > subscriptions.id]
+  payment_id       bigint [ref: > payments.id]
+  amount_cents     int [not null]
+  currency         currency_code [not null, default: 'USD']
+  period_start     timestamp
+  period_end       timestamp
+  created_at       timestamp [not null, default: `now()`]
+}
+
+Table coupons {
+  id               bigint [pk, increment]
+  code             varchar(50) [not null, unique]
+  percent_off      numeric(5,2)
+  amount_off_cents int
+  currency         currency_code
+  valid_from       timestamp
+  valid_to         timestamp
+  max_redemptions  int
+  times_redeemed   int [not null, default: 0]
+  created_at       timestamp [not null, default: `now()`]
+}
+
+Table redemptions {
+  id               bigint [pk, increment]
+  coupon_id        bigint [not null, ref: > coupons.id]
+  user_id          bigint [not null, ref: > users.id]
+  invoice_id       bigint [ref: > invoices.id]
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (coupon_id, user_id) [unique, name: 'uniq_coupon_user']
+  }
+}
+
+
+///////////////////////////////////////////////////////////////
+// User-made Bots (Personas) & Sharing
+///////////////////////////////////////////////////////////////
+Table bot_templates {
+  id               bigint [pk, increment]
+  owner_user_id    bigint [not null, ref: > users.id]
+  org_id           bigint [ref: > orgs.id]
+  name             varchar(140) [not null]
+  description      text
+  system_prompt    text
+  default_model_id bigint [ref: > models.id]
+  is_public        bool [not null, default: false]
+  forked_from_id   bigint [ref: > bot_templates.id]
+  created_at       timestamp [not null, default: `now()`]
+  updated_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (owner_user_id, name) [name: 'idx_bot_owner_name']
+    (is_public, created_at) [name: 'idx_bot_public_time']
+  }
+}
+
+Table bot_template_params {
+  id               bigint [pk, increment]
+  bot_template_id  bigint [not null, ref: > bot_templates.id]
+  key              varchar(60)   // e.g. 'temperature','max_tokens'
+  value            varchar(200)
+
+  Indexes {
+    (bot_template_id, key) [unique, name: 'uniq_bot_param']
+  }
+}
+
+Table conversation_bots {
+  id               bigint [pk, increment]
+  conversation_id  bigint [not null, ref: > conversations.id]
+  bot_template_id  bigint [not null, ref: > bot_templates.id]
+
+  Indexes {
+    (conversation_id, bot_template_id) [unique, name: 'uniq_conv_bot']
+  }
+}
+
+
+///////////////////////////////////////////////////////////////
+// Quotas / Rate Limits / Feature Flags
+///////////////////////////////////////////////////////////////
+Table rate_limits {
+  id               bigint [pk, increment]
+  scope_kind       varchar(20) [not null] // 'user','org','plan'
+  scope_id         bigint
+  window_seconds   int [not null]
+  max_requests     int [not null]
+  model_id         bigint [ref: > models.id]
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (scope_kind, scope_id, model_id) [name: 'idx_rate_scope_model']
+  }
+}
+
+Table feature_flags {
+  id               bigint [pk, increment]
+  key              varchar(80) [not null, unique]
+  description      text
+  created_at       timestamp [not null, default: `now()`]
+}
+
+Table user_features {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  feature_key      varchar(80) [not null, ref: > feature_flags.key]
+  enabled          bool [not null, default: true]
+
+  Indexes {
+    (user_id, feature_key) [unique, name: 'uniq_user_feature']
+  }
+}
+
+
+///////////////////////////////////////////////////////////////
+// Support & Audit
+///////////////////////////////////////////////////////////////
+Table support_tickets {
+  id               bigint [pk, increment]
+  user_id          bigint [not null, ref: > users.id]
+  subject          varchar(180) [not null]
+  status           varchar(20) [not null, default: 'open'] // 'open','pending','closed'
+  created_at       timestamp [not null, default: `now()`]
+  updated_at       timestamp [not null, default: `now()`]
+}
+
+Table support_messages {
+  id               bigint [pk, increment]
+  ticket_id        bigint [not null, ref: > support_tickets.id]
+  sender_kind      varchar(20) [not null] // 'user','agent'
+  sender_user_id   bigint [ref: > users.id]
+  body             text [not null]
+  created_at       timestamp [not null, default: `now()`]
+}
+
+Table audit_logs {
+  id               bigint [pk, increment]
+  user_id          bigint [ref: > users.id]
+  org_id           bigint [ref: > orgs.id]
+  actor_kind       varchar(20)      // 'system','user','admin'
+  action           varchar(120)     // 'login','create_payment','debit_wallet','message_sent'
+  target_type      varchar(60)      // 'conversation','message','subscription','wallet'
+  target_id        bigint
+  metadata         json
+  created_at       timestamp [not null, default: `now()`]
+
+  Indexes {
+    (action, created_at) [name: 'idx_audit_action_time']
+    (user_id, created_at) [name: 'idx_audit_user_time']
+  }
+}
